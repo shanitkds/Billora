@@ -1,0 +1,156 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ───────────── Design tokens (denim blue + white) ───────────── */
+:root {
+  --bg: #ffffff;
+  --surface: #f4f8fd;
+  --surface-strong: #e8f0fa;
+  --border: #dbe4f0;
+  --text: #0f1e33;
+  --muted: #5b6b82;
+  --primary: #1560bd; /* jeans blue */
+  --primary-hover: #0f4f9e;
+  --primary-soft: #e3eefb;
+  --on-primary: #ffffff;
+  --danger: #dc2626;
+  --danger-soft: #fdecec;
+  --warning: #b45309;
+  --warning-soft: #fdf3e2;
+  --success: #047857;
+  --success-soft: #e3f6ee;
+  --sidebar: #0f2747; /* dark denim */
+  --sidebar-text: #c9d6ea;
+  --sidebar-active: #1d4278;
+  /* Chart-only fills (dashboard "Billing by month"), checked with the dataviz palette validator
+     against --bg in each mode: all checks pass. Text never uses these. */
+  --chart-paid: #047857;
+  --chart-unpaid: #d97706;
+  --chart-grid: #e7edf5;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0b1628;
+  --surface: #10213b;
+  --surface-strong: #16294a;
+  --border: #1f3557;
+  --text: #eef3fa;
+  --muted: #93a4bd;
+  --primary: #5b97e0;
+  --primary-hover: #7aaceb;
+  --primary-soft: #16335a;
+  --on-primary: #08111f;
+  --danger: #f87171;
+  --danger-soft: #3a1820;
+  --warning: #fbbf24;
+  --warning-soft: #3a2c10;
+  --success: #34d399;
+  --success-soft: #0f3229;
+  --sidebar: #08111f;
+  --sidebar-text: #a9b9d1;
+  --sidebar-active: #16335a;
+  --chart-paid: #10b981;
+  --chart-unpaid: #d97706;
+  --chart-grid: #1a2d4b;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-strong: var(--surface-strong);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-on-primary: var(--on-primary);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-text: var(--sidebar-text);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-chart-paid: var(--chart-paid);
+  --color-chart-unpaid: var(--chart-unpaid);
+  --color-chart-grid: var(--chart-grid);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-sora), var(--font-inter), sans-serif;
+
+  --animate-fade-in: fade-in 150ms ease-out;
+  --animate-scale-in: scale-in 160ms ease-out;
+  --animate-slide-in-left: slide-in-left 200ms ease-out;
+  --animate-slide-up: slide-up 200ms ease-out;
+  --animate-toast-in: slide-up 220ms ease-out;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes slide-in-left {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ───────────── Base ───────────── */
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.03em;
+}
+
+/* One visible focus ring for every interactive element. */
+@utility focus-ring {
+  outline: none;
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ───────────── Print: only the invoice ───────────── */
+@media print {
+  body {
+    background: #fff;
+    color: #000;
+  }
+  .print-area {
+    border: none !important;
+    box-shadow: none !important;
+  }
+}

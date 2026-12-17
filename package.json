@@ -1,0 +1,38 @@
+{
+  "name": "billora",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Billora – mini billing system (microservices: gateway, auth, billing, worker)",
+  "type": "module",
+  "workspaces": [
+    "backend/*",
+    "frontend"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n gateway,auth,billing,worker -c cyan,magenta,green,yellow \"npm run dev -w @billora/gateway\" \"npm run dev -w @billora/auth\" \"npm run dev -w @billora/billing\" \"npm run dev -w @billora/worker\"",
+    "seed": "npm run seed -w @billora/auth && npm run seed -w @billora/billing",
+    "dev:redis": "docker compose -f docker-compose.dev.yml up -d",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "test": "npm run test --workspaces --if-present",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.30.0",
+    "@types/node": "^22.15.0",
+    "concurrently": "^9.2.0",
+    "eslint": "^9.30.0",
+    "globals": "^16.3.0",
+    "prettier": "^3.6.0",
+    "tsup": "^8.5.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.35.0",
+    "vitest": "^3.2.0"
+  }
+}
