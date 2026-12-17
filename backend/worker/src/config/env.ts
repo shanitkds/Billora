@@ -10,6 +10,8 @@ export const env = loadEnv({
   BILLING_DB_NAME: z.string().default('billora_billing'),
   REDIS_URL: envFields.REDIS_URL,
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(5),
+  /** How long shutdown may wait for running jobs before the process is forced to exit. */
+  SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });
 
 export const logger = createLogger('worker', env.LOG_LEVEL);

@@ -6,9 +6,14 @@ import { errorText, type Logger } from './logger';
  * BullMQ workers need `maxRetriesPerRequest: null` (blocking commands);
  * producers should fail fast instead – pass options accordingly.
  */
-export function createRedisClient(url: string, logger: Logger, options: RedisOptions = {}): Redis {
+export function createRedisClient(
+  url: string,
+  logger: Logger,
+  options: RedisOptions = {},
+  label = 'Redis',
+): Redis {
   const client = new Redis(url, options);
-  logRedisStatus(client, logger);
+  logRedisStatus(client, logger, label);
   return client;
 }
 
@@ -29,4 +34,17 @@ export function logRedisStatus(client: Redis, logger: Logger, label = 'Redis'): 
     logger.info(down ? `${label} reconnected` : `${label} connected`);
     down = false;
   });
+}
+
+/**
+ * Closes a client cleanly. `quit()` waits for pending commands (e.g. an emitted
+ * notification still being published); when Redis is down there is nothing to
+ * flush, and `quit()` would wait for a reconnect, so disconnect at once.
+ */
+export async function closeRedis(client: Redis): Promise<void> {
+  if (client.status === 'ready') {
+    await client.quit();
+  } else {
+    client.disconnect();
+  }
 }

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSocketStatus } from '../../hooks/useSocketStatus';
 import * as notificationService from '../../services/notificationService';
 import type { NotificationList } from '../../services/types';
 
@@ -6,14 +7,15 @@ export const notificationKeys = {
   all: ['notifications'] as const,
 };
 
-/** How often the bell checks for new notifications (Socket.IO is deferred; see PLAN.md §6). */
+/** Fallback only: while the socket is down, the bell checks this often (PLAN.md §5). */
 const POLL_MS = 30_000;
 
 export function useNotifications() {
+  const live = useSocketStatus();
   return useQuery({
     queryKey: notificationKeys.all,
     queryFn: notificationService.list,
-    refetchInterval: POLL_MS,
+    refetchInterval: live ? false : POLL_MS,
     refetchIntervalInBackground: false,
   });
 }

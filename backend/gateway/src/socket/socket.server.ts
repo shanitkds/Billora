@@ -1,27 +1,27 @@
-import { userRoom } from './lib/constants';
-import type { AuthUser } from './lib/types';
-import type { Logger } from './lib/logger';
-import { createRedisClient, logRedisStatus } from './lib/redis';
+import type { Logger } from '../lib/logger';
+import { createRedisClient, logRedisStatus } from '../lib/redis';
 import { createAdapter } from '@socket.io/redis-adapter';
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
-import { authenticateSocket } from './middlewares/authenticate';
+import { createSocketAuth } from './socket.auth';
+import { registerSocketRooms } from './socket.rooms';
 
 interface SocketServerOptions {
   corsOrigins: string[];
   redisUrl: string;
+  jwtSecret: string;
   logger: Logger;
 }
 
 /**
  * Real-time notifications.
- *  1. `authenticateSocket` refuses connections without a valid JWT.
- *  2. The socket joins its private room `user:<id>`.
+ *  1. `socket.auth`  refuses connections without a valid JWT.
+ *  2. `socket.rooms` puts the socket in its private room `user:<id>`.
  *  3. The worker publishes events to that room through Redis (redis-emitter);
  *     the Redis adapter delivers them here → only the intended user receives them.
  */
 export function attachSocketServer(httpServer: HttpServer, options: SocketServerOptions) {
-  const { corsOrigins, redisUrl, logger } = options;
+  const { corsOrigins, redisUrl, jwtSecret, logger } = options;
 
   // Pub/sub clients must wait for Redis, not give up: the adapter's subscribe
   // call is not awaited, so a "max retries" rejection would crash the gateway
@@ -34,20 +34,12 @@ export function attachSocketServer(httpServer: HttpServer, options: SocketServer
     cors: { origin: corsOrigins, credentials: true },
   });
   io.adapter(createAdapter(pubClient, subClient));
-  io.use(authenticateSocket);
-
-  io.on('connection', (socket) => {
-    const user = socket.data.user as AuthUser;
-    void socket.join(userRoom(user.id));
-    logger.info({ userId: user.id, socketId: socket.id }, 'Socket connected');
-
-    socket.on('disconnect', (reason) => {
-      logger.info({ userId: user.id, socketId: socket.id, reason }, 'Socket disconnected');
-    });
-  });
+  io.use(createSocketAuth(jwtSecret, logger));
+  registerSocketRooms(io, logger);
 
   return {
     io,
+    /** Disconnects every socket, closes the HTTP server, then the Redis clients. */
     close: async () => {
       await io.close();
       pubClient.disconnect();

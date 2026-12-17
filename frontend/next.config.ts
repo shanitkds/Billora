@@ -18,7 +18,13 @@ const nextConfig: NextConfig = {
     },
   },
   async rewrites() {
-    return [{ source: "/api/:path*", destination: `${GATEWAY_URL}/api/:path*` }];
+    return [
+      { source: "/api/:path*", destination: `${GATEWAY_URL}/api/:path*` },
+      // Socket.IO (real-time notifications). Next redirects "/socket.io/" → "/socket.io"
+      // before rewrites run, so the client asks for "/socket.io" (addTrailingSlash: false)
+      // and the gateway receives its default "/socket.io/".
+      { source: "/socket.io", destination: `${GATEWAY_URL}/socket.io/` },
+    ];
   },
 };
 

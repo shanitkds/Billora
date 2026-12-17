@@ -1,68 +1,32 @@
-import { JOB_INVOICE_CREATED, NOTIFICATION_QUEUE } from './lib/constants';
-import type { InvoiceCreatedJob } from './lib/types';
 import { exitOnStartupError, onShutdown } from './lib/lifecycle';
-import { errorText } from './lib/logger';
-import { Worker, type Job } from 'bullmq';
-import { connectDb, createQueueConnection, disconnectDb, env, logger } from './config';
-import { createInvoiceCreatedProcessor } from './processors/invoice-created.processor';
-import { createUserEmitter } from './socket-emitter';
+import { connectDb, disconnectDb, env, logger } from './config';
+import { createNotificationProcessor } from './processors/notification.processor';
+import { createNotificationService } from './services/notification.service';
+import { createUserEmitter } from './socket/socket.emitter';
+import { createNotificationWorker } from './workers/notification.worker';
 
+/**
+ * Background worker: invoice.created job → validate → save notification in
+ * MongoDB → emit `notification:new` to the user's room → job completed.
+ * This file only wires the pieces together and shuts them down in order.
+ */
 async function main(): Promise<void> {
   await connectDb();
 
-  const { userEmitter, close: closeEmitter } = createUserEmitter(env.REDIS_URL, logger);
+  const emitter = createUserEmitter(env.REDIS_URL, logger);
+  const service = createNotificationService({ emitter: emitter.userEmitter });
+  const processor = createNotificationProcessor({ service, logger });
+  const notificationWorker = createNotificationWorker(processor);
 
-  // One processor per job name – add new job types here.
-  const processors: Record<string, (job: Job<InvoiceCreatedJob>) => Promise<unknown>> = {
-    [JOB_INVOICE_CREATED]: createInvoiceCreatedProcessor({ emitter: userEmitter, logger }),
-  };
-
-  const connection = createQueueConnection();
-
-  const worker = new Worker<InvoiceCreatedJob>(
-    NOTIFICATION_QUEUE,
-    async (job) => {
-      const processor = processors[job.name];
-      if (!processor) throw new Error(`No processor for job "${job.name}"`);
-      return processor(job);
+  onShutdown(
+    logger,
+    async () => {
+      await notificationWorker.close(); // 1-3. stop new jobs, finish running ones, close queue Redis
+      await emitter.close(); // 4. flush + close the emitter's Redis
+      await disconnectDb(); // 5. close MongoDB
     },
-    { connection, concurrency: env.WORKER_CONCURRENCY },
+    { timeoutMs: env.SHUTDOWN_TIMEOUT_MS },
   );
-
-  /* ───────── Job logging ───────── */
-  worker.on('active', (job) => {
-    logger.info({ jobId: job.id, name: job.name, attempt: job.attemptsMade + 1 }, 'Job started');
-  });
-  worker.on('completed', (job, result) => {
-    logger.info({ jobId: job.id, name: job.name, result }, 'Job completed');
-  });
-  worker.on('failed', (job, err) => {
-    const maxAttempts = job?.opts.attempts ?? 1;
-    const willRetry = job ? job.attemptsMade < maxAttempts : false;
-    const details = {
-      jobId: job?.id,
-      name: job?.name,
-      attempt: job?.attemptsMade,
-      maxAttempts,
-      err: err.message,
-    };
-    if (willRetry) logger.warn(details, 'Job failed - will retry');
-    else logger.error(details, 'Job failed permanently - kept in failed set');
-  });
-  worker.on('error', (err) => {
-    // Connection errors repeat on every retry; the Redis client logs the outage once.
-    if (connection.status !== 'ready') return;
-    logger.error({ err: errorText(err) }, 'Worker error');
-  });
-
-  logger.info({ queue: NOTIFICATION_QUEUE, concurrency: env.WORKER_CONCURRENCY }, 'Worker ready');
-
-  onShutdown(logger, async () => {
-    await worker.close(); // waits for running jobs to finish
-    connection.disconnect();
-    closeEmitter();
-    await disconnectDb();
-  });
 }
 
 main().catch(exitOnStartupError(logger));

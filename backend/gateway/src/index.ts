@@ -2,7 +2,7 @@ import { exitOnStartupError, onShutdown } from './lib/lifecycle';
 import { createServer } from 'node:http';
 import { createGatewayApp } from './app';
 import { env, logger } from './config';
-import { attachSocketServer } from './socket';
+import { attachSocketServer } from './socket/socket.server';
 
 async function main(): Promise<void> {
   const httpServer = createServer(createGatewayApp());
@@ -10,6 +10,7 @@ async function main(): Promise<void> {
   const sockets = attachSocketServer(httpServer, {
     corsOrigins: env.CORS_ORIGIN,
     redisUrl: env.REDIS_URL,
+    jwtSecret: env.JWT_SECRET,
     logger,
   });
 
