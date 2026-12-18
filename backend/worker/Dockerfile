@@ -32,8 +32,9 @@ RUN --mount=type=cache,target=/root/.npm npm ci -w @billora/worker --omit=dev --
 COPY --from=build /app/backend/worker/dist backend/worker/dist
 WORKDIR /app/backend/worker
 USER node
-# No HTTP port: the worker writes a heartbeat file every 10 s while it is running AND connected
-# to Redis (src/lib/heartbeat.ts). Healthy = the file was written less than 60 s ago.
+# No HTTP port: every 10 s the worker checks itself (running + Redis answers PING) and only then
+# writes a heartbeat file (src/lib/heartbeat.ts). Healthy = written less than 30 s ago.
+# docker-compose.yml defines the same check explicitly; this one covers a plain `docker run`.
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
-  CMD node -e "const t=require('fs').statSync('/tmp/billora-worker-heartbeat').mtimeMs;process.exit(Date.now()-t<60000?0:1)" || exit 1
+  CMD node -e "const fs=require('fs');try{const age=Date.now()-fs.statSync('/tmp/billora-worker-heartbeat').mtimeMs;process.exit(age<30000?0:1)}catch{process.exit(1)}" || exit 1
 CMD ["node", "--enable-source-maps", "dist/index.js"]

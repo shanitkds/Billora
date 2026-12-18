@@ -5,8 +5,8 @@ import type { Logger } from './logger';
 export const HEARTBEAT_FILE = '/tmp/billora-worker-heartbeat';
 
 interface HeartbeatOptions {
-  /** True only while the worker can really process jobs. */
-  isHealthy: () => boolean;
+  /** True only while the worker can really process jobs (may check Redis, so it can be async). */
+  isHealthy: () => boolean | Promise<boolean>;
   file?: string;
   intervalMs?: number;
   logger?: Logger;
@@ -14,8 +14,9 @@ interface HeartbeatOptions {
 
 /**
  * The worker has no HTTP port, so it proves it is alive by touching a file.
- * The file is only written while `isHealthy()` is true: a stuck process, a closed
- * worker or a lost Redis connection stop the heartbeat, and the healthcheck fails.
+ * The file is only written while `isHealthy()` is true: a blocked event loop, a closed
+ * worker, a lost or unresponsive Redis connection, or a throwing check stop the heartbeat,
+ * and the healthcheck fails. Beats never overlap: a slow check skips the next tick.
  * Returns `stop()` for graceful shutdown.
  */
 export function startHeartbeat({
@@ -24,8 +25,22 @@ export function startHeartbeat({
   intervalMs = 10_000,
   logger,
 }: HeartbeatOptions): { stop: () => void; beat: () => Promise<void> } {
+  // The check in progress, if any: a slow one (e.g. a Redis PING) makes later ticks skip.
+  let checking: Promise<boolean> | undefined;
+
   const beat = async () => {
-    if (!isHealthy()) return;
+    if (checking) return;
+    // A throwing check counts as an unhealthy worker.
+    checking = Promise.resolve()
+      .then(isHealthy)
+      .catch(() => false);
+    let healthy: boolean;
+    try {
+      healthy = await checking;
+    } finally {
+      checking = undefined;
+    }
+    if (!healthy) return;
     try {
       await writeFile(file, new Date().toISOString());
     } catch (err) {

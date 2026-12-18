@@ -6,6 +6,9 @@ import { createQueueConnection, env, logger } from '../config';
 
 type Processor = (job: Job) => Promise<unknown>;
 
+/** Health probe: Redis must answer PING within this time (well under the 10 s heartbeat). */
+const HEALTH_PING_TIMEOUT_MS = 3_000;
+
 /**
  * The BullMQ worker on the `notifications` queue: takes jobs from Redis, runs
  * them through the processor, and logs every step of a job's life.
@@ -57,12 +60,35 @@ export function createNotificationWorker(processor: Processor) {
     logger.error({ err: errorText(err) }, 'Worker error');
   });
 
+  /**
+   * A real round-trip, not just the client's own `status`: a half-open TCP connection or a
+   * stuck Redis still reads "ready". Skipped while not ready, because with
+   * `maxRetriesPerRequest: null` the command would only wait in the offline queue.
+   */
+  const redisAnswers = async (): Promise<boolean> => {
+    if (connection.status !== 'ready') return false;
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), HEALTH_PING_TIMEOUT_MS);
+    });
+    try {
+      return (await Promise.race([connection.ping(), timeout])) === 'PONG';
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   logger.info({ queue: NOTIFICATION_QUEUE, concurrency: env.WORKER_CONCURRENCY }, 'Worker ready');
 
   return {
     worker,
-    /** Can take jobs right now: the worker runs and its Redis connection is up (heartbeat). */
-    isHealthy: () => worker.isRunning() && connection.status === 'ready',
+    /**
+     * Can take jobs right now (drives the heartbeat / Docker healthcheck): the BullMQ worker
+     * is running, and its Redis connection is ready and answers PING in time.
+     */
+    isHealthy: async () => worker.isRunning() && (await redisAnswers()),
     /** Stops taking new jobs, waits for running ones to finish, then closes Redis. */
     close: async () => {
       await worker.close();
