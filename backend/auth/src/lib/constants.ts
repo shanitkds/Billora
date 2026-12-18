@@ -31,4 +31,4 @@ export const userRoom = (userId: string) => `user:${userId}`;
  * Fixed id of the seeded demo user, so the auth seed (user) and the
  * billing seed (sample customers) line up without calling each other.
  */
-export const DEMO_USER_ID = '665f1c2b9d3e4a0012345678';
+export const DEMO_USER_ID = '665f1c2b9d3e4a0012345679';

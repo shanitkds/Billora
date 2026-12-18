@@ -1,11 +1,5 @@
-import { CheckCircle2, ReceiptText, ShieldCheck, Zap } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { Logo } from "@/src/components/layout/Logo";
-
-const FEATURES = [
-  { icon: ReceiptText, title: "Invoices in seconds", text: "Line items, live totals and exact paise maths." },
-  { icon: CheckCircle2, title: "Know who has paid", text: "Paid, unpaid and overdue at a glance." },
-  { icon: Zap, title: "Stay in the loop", text: "Notifications whenever an invoice is created." },
-];
 
 /** Split screen: denim brand panel (desktop) + the form. Doubles as Billora's landing page. */
 export default function AuthLayout({ children }: LayoutProps<"/">) {
@@ -41,20 +35,6 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
           <p className="mt-4 text-lg text-[#c9d6ea]">
             Create invoices, manage customers and track every rupee, all in one place.
           </p>
-
-          <ul className="mt-10 space-y-5">
-            {FEATURES.map(({ icon: Icon, title, text }) => (
-              <li key={title} className="flex gap-4">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/15">
-                  <Icon className="size-5" aria-hidden />
-                </span>
-                <span>
-                  <span className="block font-semibold">{title}</span>
-                  <span className="block text-sm text-[#a9b9d1]">{text}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
         </div>
 
         <p className="relative text-sm text-[#a9b9d1]">© {2026} Billora</p>

@@ -11,6 +11,14 @@ cp .env.example .env.local        # leave NEXT_PUBLIC_API_URL empty for local de
 npm run dev -w @billora/frontend  # from the repo root → http://localhost:3000
 ```
 
+**Windows with Smart App Control:** Windows may block Next's native compiler ("An Application Control policy has blocked this file"). `npm run dev` (`scripts/dev.mjs`) detects this and falls back to the WebAssembly compiler with webpack. Install it once from the repo root (again after every `npm install`/`npm ci`, and with the same version as `next`):
+
+```bash
+npm i --no-save @next/swc-wasm-nodejs@16.5.3
+```
+
+This is dev only: `next build` and the Docker image don't use it.
+
 The backend (`npm run dev` at the repo root) and Redis must be running. In dev, Next.js forwards `/api/*` and `/socket.io` to the gateway at `GATEWAY_URL` (default `http://localhost:4000`).
 
 ## Where things live
