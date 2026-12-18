@@ -1,0 +1,123 @@
+# Billora – full stack (production / server).
+#   docker compose up -d --build --wait
+#
+# Host Nginx terminates HTTPS (deploy/nginx/billora.conf):
+#   candidate3.kabanitech.com      -> 127.0.0.1:3000 (web)
+#   candidate3-api.kabanitech.com  -> 127.0.0.1:4000 (gateway: /api/* and /socket.io)
+# Only those two ports are published, and only on localhost; auth, billing, worker and Redis
+# talk over the private "billora" network. MongoDB is Atlas (MONGO_URI in each service .env).
+#
+# Configuration:
+#   .env (root, from .env.example)       public URLs only: PUBLIC_WEB_URL, NEXT_PUBLIC_API_URL
+#   backend/<service>/.env               secrets per service (from backend/<service>/.env.example)
+# `environment:` below overrides the in-network addresses and production-only settings
+# (NODE_ENV, COOKIE_SECURE, CORS_ORIGIN), so a dev .env copied to the server can't weaken them.
+# The env files are optional for `docker compose config`/CI; the services refuse to start
+# (with a clear message) when a required variable is missing.
+# Health checks for the app images live in their Dockerfiles; Redis has its own below.
+
+name: billora
+
+x-defaults: &defaults
+  restart: unless-stopped
+  init: true # tini as PID 1: forwards SIGTERM to node and reaps zombies
+  networks: [billora]
+  security_opt: ['no-new-privileges:true']
+  logging:
+    driver: json-file
+    options: { max-size: '10m', max-file: '3' }
+
+services:
+  redis:
+    <<: *defaults
+    image: redis:7-alpine
+    # AOF persistence so queued jobs survive a restart; BullMQ requires noeviction.
+    # Not published: only containers on the "billora" network can reach it.
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  auth:
+    <<: *defaults
+    build: { context: ., dockerfile: backend/auth/Dockerfile }
+    image: billora-auth
+    env_file:
+      - { path: backend/auth/.env, required: false }
+    environment:
+      NODE_ENV: production
+      # Production is HTTPS only (Nginx), so session cookies are Secure whatever the .env says.
+      COOKIE_SECURE: 'true'
+
+  billing:
+    <<: *defaults
+    build: { context: ., dockerfile: backend/billing/Dockerfile }
+    image: billora-billing
+    env_file:
+      - { path: backend/billing/.env, required: false }
+    environment:
+      NODE_ENV: production
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis: { condition: service_healthy }
+
+  worker:
+    <<: *defaults
+    build: { context: ., dockerfile: backend/worker/Dockerfile }
+    image: billora-worker
+    env_file:
+      - { path: backend/worker/.env, required: false }
+    environment:
+      NODE_ENV: production
+      REDIS_URL: redis://redis:6379
+    # Longer than SHUTDOWN_TIMEOUT_MS (10 s) so a running job can finish on `docker compose down`.
+    stop_grace_period: 15s
+    depends_on:
+      redis: { condition: service_healthy }
+
+  gateway:
+    <<: *defaults
+    build: { context: ., dockerfile: backend/gateway/Dockerfile }
+    image: billora-gateway
+    env_file:
+      - { path: backend/gateway/.env, required: false }
+    environment:
+      NODE_ENV: production
+      REDIS_URL: redis://redis:6379
+      AUTH_SERVICE_URL: http://auth:4001
+      BILLING_SERVICE_URL: http://billing:4002
+      # The browser origin allowed to call the API with cookies (the web domain).
+      CORS_ORIGIN: ${PUBLIC_WEB_URL:-https://candidate3.kabanitech.com}
+    ports:
+      - '127.0.0.1:4000:4000'
+    depends_on:
+      redis: { condition: service_healthy }
+      auth: { condition: service_healthy }
+      billing: { condition: service_healthy }
+
+  web:
+    <<: *defaults
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        # Baked into the browser bundle at build time: the public API origin (never a secret).
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://candidate3-api.kabanitech.com}
+        # Rewrite target, only used when NEXT_PUBLIC_API_URL is empty (same-origin setups).
+        GATEWAY_URL: http://gateway:4000
+    image: billora-web
+    ports:
+      - '127.0.0.1:3000:3000'
+    depends_on:
+      gateway: { condition: service_healthy }
+
+networks:
+  billora:
+    name: billora
+
+volumes:
+  redis-data:

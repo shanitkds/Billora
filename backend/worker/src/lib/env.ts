@@ -20,13 +20,24 @@ function loadDotenvFile(): void {
   }
 }
 
+/** A signing secret: 32+ characters, and in production never the .env.example placeholder. */
+export function secret(name: string) {
+  return z
+    .string()
+    .min(32, `${name} must be at least 32 characters`)
+    .refine(
+      (value) => process.env.NODE_ENV !== 'production' || !value.startsWith('change-me'),
+      `${name} still has the example value - set a real random secret in production`,
+    );
+}
+
 /** Reusable env fields. Services pick what they need. */
 export const envFields = {
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   MONGO_URI: z.string().min(1, 'MONGO_URI is required'),
   REDIS_URL: z.string().url().default('redis://localhost:6379'),
-  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  JWT_SECRET: secret('JWT_SECRET'),
   JWT_EXPIRES_IN: z.string().default('1d'),
   COOKIE_SECURE: z
     .enum(['true', 'false'])

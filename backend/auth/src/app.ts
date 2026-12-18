@@ -1,5 +1,6 @@
 import { sendOk } from './utils/ApiResponse';
 import { createHttpLogger } from './lib/logger';
+import { mongoStatus } from './lib/mongo';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { logger } from './config';
@@ -17,7 +18,9 @@ export function createApp() {
   app.use(requestId);
   app.use(createHttpLogger(logger));
 
-  app.get('/health', (_req, res) => sendOk(res, { status: 'ok', service: 'auth' }));
+  app.get('/health', (_req, res) =>
+    sendOk(res, { status: 'ok', service: 'auth', mongo: mongoStatus() }),
+  );
 
   app.use(express.json({ limit: '10kb' }));
   app.use(cookieParser());

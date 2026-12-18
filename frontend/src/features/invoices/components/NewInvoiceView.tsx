@@ -14,7 +14,8 @@ export function NewInvoiceView() {
         title="New invoice"
         description="Pick a customer, add line items, and the totals update as you type."
       />
-      <InvoiceForm defaultCustomerId={customerId} />
+      {/* Keyed so a different ?customerId= starts a fresh form (the page stays alive between visits). */}
+      <InvoiceForm key={customerId ?? 'none'} defaultCustomerId={customerId} />
     </>
   );
 }

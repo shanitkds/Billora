@@ -62,6 +62,11 @@ export async function enqueueInvoiceCreated(data: InvoiceCreatedJob): Promise<bo
   }
 }
 
+/** "up" while the queue's Redis connection is ready (reported by /health). */
+export function queueStatus(): 'up' | 'down' {
+  return connection.status === 'ready' ? 'up' : 'down';
+}
+
 export async function closeQueue(): Promise<void> {
   await notificationQueue.close();
   connection.disconnect();

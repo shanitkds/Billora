@@ -10,10 +10,15 @@
  */
 
 import type { PaginationMeta } from '../services/types';
-import { getCsrfToken, redirectToLogin, refreshCsrfToken, refreshSession } from './authManager';
+import {
+  getCsrfToken,
+  redirectToLogin,
+  refreshCsrfToken,
+  refreshSession,
+  rememberCsrfToken,
+} from './authManager';
+import { API_BASE } from './config';
 import { networkError, toApiError } from './errors';
-
-const API_BASE = '/api';
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 type Query = Record<string, string | number | undefined>;
@@ -82,6 +87,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 
   if (!res.ok || !body?.success) throw toApiError(res.status, body);
+  // login / refresh / me return the CSRF token (needed when the API is on another origin).
+  rememberCsrfToken(body.data?.csrfToken);
   return { data: body.data as T, meta: body.meta };
 }
 

@@ -1,0 +1,25 @@
+# Build context is the repo root (the one package-lock.json lives here).
+# Keep secrets, local installs and build output out of every image.
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.github
+.vscode
+.claude
+**/Dockerfile
+.dockerignore
+docker-compose*.yml
+*.md
+**/*.log
+# Not needed inside any image
+docs
+deploy
+scripts
+**/*.test.ts
+**/vitest.config.ts

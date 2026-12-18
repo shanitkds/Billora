@@ -1,0 +1,6 @@
+# Scripts and configs run on Linux (server, CI, containers): always LF.
+*.sh   text eol=lf
+*.mjs  text eol=lf
+*.yml  text eol=lf
+*.conf text eol=lf
+Dockerfile text eol=lf

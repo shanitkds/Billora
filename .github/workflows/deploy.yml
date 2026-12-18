@@ -1,0 +1,110 @@
+# Billora deploy: runs ONLY when the CI workflow succeeded for a push to main.
+# Needs repository secrets (Settings -> Secrets and variables -> Actions), see
+# docs/PRODUCTION_SETUP.md §11:
+#   SERVER_HOST, SERVER_USER, SERVER_PORT, SERVER_SSH_KEY      (required)
+#   SERVER_KNOWN_HOSTS   (recommended: `ssh-keyscan -p <port> <host>` output, checked once by you)
+#   DEPLOY_PATH          (optional, default ~/billora on the server)
+#   SMOKE_EMAIL, SMOKE_PASSWORD (optional: a real account for the read-only login check)
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One deploy at a time; never cancel a deploy half-way.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Add required reviewers to this environment for a manual approval step.
+    environment:
+      name: production
+      url: https://candidate3.kabanitech.com
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Check out the commit that passed CI
+        uses: actions/checkout@v4.2.2
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Configure SSH
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SERVER_KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$SERVER_HOST" ] || [ -z "$SERVER_SSH_KEY" ]; then
+            echo "::error::SERVER_HOST / SERVER_SSH_KEY secrets are not set - nothing deployed."
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$SERVER_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SERVER_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::SERVER_KNOWN_HOSTS not set - trusting the host key seen now (set it to pin the key)."
+            ssh-keyscan -p "${SERVER_PORT:-22}" -H "$SERVER_HOST" > ~/.ssh/known_hosts 2>/dev/null
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Deploy on the server (build, start, wait healthy, roll back on failure)
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "${SERVER_PORT:-22}" \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 \
+            "$SERVER_USER@$SERVER_HOST" \
+            "bash -s -- '$SHA' '${DEPLOY_PATH}'" < scripts/deploy.sh
+
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install (smoke test needs socket.io-client)
+        run: npm ci --ignore-scripts
+
+      - name: Production smoke test (read-only, through Nginx + HTTPS)
+        env:
+          WEB_URL: https://candidate3.kabanitech.com
+          API_URL: https://candidate3-api.kabanitech.com
+          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+          SMOKE_WRITE: 'false'
+        run: |
+          # Without a smoke account only the public checks run (health, CORS, 401, socket refusal).
+          if [ -z "$SMOKE_EMAIL" ]; then export SMOKE_SKIP_LOGIN=true; fi
+          for attempt in 1 2 3; do
+            node scripts/smoke-test.mjs && exit 0
+            echo "Smoke test attempt $attempt failed; retrying in 15 s"; sleep 15
+          done
+          exit 1
+
+      - name: Report
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then
+            echo "### Deployed ${SHA::7} to production" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Deploy of ${SHA::7} FAILED (the server rolls back automatically if the stack was unhealthy)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Remove the SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

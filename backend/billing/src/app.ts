@@ -1,5 +1,7 @@
 import { sendOk } from './utils/ApiResponse';
 import { createHttpLogger } from './lib/logger';
+import { mongoStatus } from './lib/mongo';
+import { queueStatus } from './queue/notification.producer';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { logger } from './config';
@@ -18,7 +20,10 @@ export function createApp() {
   app.use(requestId);
   app.use(createHttpLogger(logger));
 
-  app.get('/health', (_req, res) => sendOk(res, { status: 'ok', service: 'billing' }));
+  // Liveness (always 200) plus dependency status; billing keeps serving reads while Redis is down.
+  app.get('/health', (_req, res) =>
+    sendOk(res, { status: 'ok', service: 'billing', mongo: mongoStatus(), redis: queueStatus() }),
+  );
   app.use(maintenance); // after /health so health checks still pass
 
   app.use(express.json({ limit: '100kb' }));

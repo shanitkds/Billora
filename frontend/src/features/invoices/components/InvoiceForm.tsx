@@ -34,6 +34,10 @@ interface InvoiceFormProps {
   defaultCustomerId?: string;
 }
 
+function newInvoiceDefaults(customerId?: string): InvoiceFormValues {
+  return { customerId: customerId ?? '', items: [{ ...EMPTY_LINE }], dueDate: '', notes: '' };
+}
+
 export function InvoiceForm({ invoice, defaultCustomerId }: InvoiceFormProps) {
   const isEdit = Boolean(invoice);
   const router = useRouter();
@@ -48,12 +52,11 @@ export function InvoiceForm({ invoice, defaultCustomerId }: InvoiceFormProps) {
     register,
     handleSubmit,
     setError,
+    reset,
     formState: { errors, isSubmitting, isDirty, isSubmitSuccessful },
   } = useForm<InvoiceFormValues>({
     resolver: zodResolver(invoiceFormSchema),
-    defaultValues: invoice
-      ? invoiceToFormValues(invoice)
-      : { customerId: defaultCustomerId ?? '', items: [{ ...EMPTY_LINE }], dueDate: '', notes: '' },
+    defaultValues: invoice ? invoiceToFormValues(invoice) : newInvoiceDefaults(defaultCustomerId),
   });
 
   // Live totals (integer paise, same maths as the server).
@@ -79,6 +82,9 @@ export function InvoiceForm({ invoice, defaultCustomerId }: InvoiceFormProps) {
       } else {
         const created = await createInvoice.mutateAsync(input);
         toast.success(`Invoice ${created.number} created`, formatMoney(created.total));
+        // cacheComponents keeps this page alive in the background after we leave it,
+        // so clear the form now or the next visit to /invoices/new shows this invoice again.
+        reset(newInvoiceDefaults(defaultCustomerId));
         router.push(`/invoices/${created.id}`);
       }
     } catch (error) {
