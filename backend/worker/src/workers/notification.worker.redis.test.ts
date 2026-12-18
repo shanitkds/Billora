@@ -87,6 +87,7 @@ describe.skipIf(!REDIS_TEST_URL)('notification worker with real Redis', async ()
   it('connects to Redis and processes a job end to end: saved once, emitted to the user room', async () => {
     running = createNotificationWorker(realProcessor());
     await running.worker.waitUntilReady();
+    await vi.waitFor(() => expect(running!.isHealthy()).toBe(true)); // heartbeat condition
 
     const added = await queue.add(JOB_INVOICE_CREATED, job('inv-1'), {
       jobId: 'invoice-created-inv-1',
@@ -193,6 +194,7 @@ describe.skipIf(!REDIS_TEST_URL)('notification worker with real Redis', async ()
     await vi.waitFor(() => expect(slow).toHaveBeenCalled(), { timeout: 10_000 });
     await worker.close();
 
+    expect(worker.isHealthy()).toBe(false); // closed worker: heartbeat stops
     expect(finished).toBe(true);
     expect(await queue.getJobState(added.id!)).toBe('completed');
   });

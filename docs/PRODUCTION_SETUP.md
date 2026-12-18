@@ -135,7 +135,7 @@ One Dockerfile per app, always built with the **repo root** as context (the sing
 | `billora-gateway` | `backend/gateway/Dockerfile` | 4000 | `GET /api/health` |
 | `billora-auth` | `backend/auth/Dockerfile` | 4001 | `GET /health` (+ `mongo` status) |
 | `billora-billing` | `backend/billing/Dockerfile` | 4002 | `GET /health` (+ `mongo`, `redis`) |
-| `billora-worker` | `backend/worker/Dockerfile` | – | none (no HTTP); `docker compose ps` / logs |
+| `billora-worker` | `backend/worker/Dockerfile` | – | heartbeat file written every 10 s while running + connected to Redis (healthy if < 60 s old) |
 
 All are multi-stage on `node:24-alpine`: the build stage runs `npm ci` for one workspace and bundles
 TypeScript with tsup (Next: `output: 'standalone'`); the runtime stage has production

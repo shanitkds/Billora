@@ -1,3 +1,4 @@
+import { startHeartbeat } from './lib/heartbeat';
 import { exitOnStartupError, onShutdown } from './lib/lifecycle';
 import { connectDb, disconnectDb, env, logger } from './config';
 import { createNotificationProcessor } from './processors/notification.processor';
@@ -17,10 +18,13 @@ async function main(): Promise<void> {
   const service = createNotificationService({ emitter: emitter.userEmitter });
   const processor = createNotificationProcessor({ service, logger });
   const notificationWorker = createNotificationWorker(processor);
+  // No HTTP port: the Docker healthcheck reads this file (see lib/heartbeat.ts).
+  const heartbeat = startHeartbeat({ isHealthy: notificationWorker.isHealthy, logger });
 
   onShutdown(
     logger,
     async () => {
+      heartbeat.stop();
       await notificationWorker.close(); // 1-3. stop new jobs, finish running ones, close queue Redis
       await emitter.close(); // 4. flush + close the emitter's Redis
       await disconnectDb(); // 5. close MongoDB
