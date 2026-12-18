@@ -1,9 +1,10 @@
 # Billora deploy: runs ONLY when the CI workflow succeeded for a push to main.
 # Needs repository secrets (Settings -> Secrets and variables -> Actions), see
 # docs/PRODUCTION_SETUP.md §11:
-#   SERVER_HOST, SERVER_USER, SERVER_PORT, SERVER_SSH_KEY      (required)
-#   SERVER_KNOWN_HOSTS   (recommended: `ssh-keyscan -p <port> <host>` output, checked once by you)
-#   DEPLOY_PATH          (optional, default ~/billora on the server)
+#   SERVER_HOST, SERVER_USER, SERVER_SSH_KEY, SERVER_KNOWN_HOSTS  (required)
+#     SERVER_KNOWN_HOSTS = the server's host key line(s), verified by you (never scanned here)
+#   SERVER_PORT          (optional, default 22)
+#   DEPLOY_PATH          (optional absolute path, default /home/<SERVER_USER>/billora)
 #   SMOKE_EMAIL, SMOKE_PASSWORD (optional: a real account for the read-only login check)
 name: Deploy
 
@@ -34,45 +35,87 @@ jobs:
       SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
       - name: Check out the commit that passed CI
-        uses: actions/checkout@v4.2.2
+        uses: actions/checkout@v5
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 
-      - name: Configure SSH
+      - name: Configure SSH (all credentials required, pinned host key)
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
           SERVER_PORT: ${{ secrets.SERVER_PORT }}
           SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
           SERVER_KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
         run: |
-          if [ -z "$SERVER_HOST" ] || [ -z "$SERVER_SSH_KEY" ]; then
-            echo "::error::SERVER_HOST / SERVER_SSH_KEY secrets are not set - nothing deployed."
+          missing=""
+          for name in SERVER_HOST SERVER_USER SERVER_SSH_KEY SERVER_KNOWN_HOSTS; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required secrets:$missing - nothing deployed (docs/PRODUCTION_SETUP.md §11)."
             exit 1
           fi
+          # These values are put into the ssh command line: allow only plain host/user/port values.
+          if ! printf '%s' "$SERVER_HOST" | grep -Eq '^[A-Za-z0-9.:-]+$'; then
+            echo "::error::SERVER_HOST must be a hostname or IP address."; exit 1
+          fi
+          if ! printf '%s' "$SERVER_USER" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$'; then
+            echo "::error::SERVER_USER is not a valid Linux user name."; exit 1
+          fi
+          port="${SERVER_PORT:-22}"
+          if ! printf '%s' "$port" | grep -Eq '^[0-9]{1,5}$' || [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
+            echo "::error::SERVER_PORT must be a number from 1 to 65535."; exit 1
+          fi
+
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SERVER_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          if [ -n "$SERVER_KNOWN_HOSTS" ]; then
-            printf '%s\n' "$SERVER_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          else
-            echo "::warning::SERVER_KNOWN_HOSTS not set - trusting the host key seen now (set it to pin the key)."
-            ssh-keyscan -p "${SERVER_PORT:-22}" -H "$SERVER_HOST" > ~/.ssh/known_hosts 2>/dev/null
-          fi
+          # Only the independently verified host key is trusted (never ssh-keyscan at deploy time).
+          printf '%s\n' "$SERVER_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
+          if ! ssh-keygen -F "$SERVER_HOST" -f ~/.ssh/known_hosts >/dev/null &&
+             ! ssh-keygen -F "[$SERVER_HOST]:$port" -f ~/.ssh/known_hosts >/dev/null; then
+            echo "::error::SERVER_KNOWN_HOSTS has no key for $SERVER_HOST (port $port)."; exit 1
+          fi
+
+      - name: Validate the deploy path
+        env:
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          # Default: ~/billora of the deploy user, as an absolute path.
+          if [ -n "$DEPLOY_PATH" ]; then
+            path="$DEPLOY_PATH"
+          elif [ "$SERVER_USER" = "root" ]; then
+            path="/root/billora"
+          else
+            path="/home/$SERVER_USER/billora"
+          fi
+          path="${path%/}"
+          # Absolute; only letters, digits, . _ - /; no "..", no "//"; never a system root.
+          if ! printf '%s' "$path" | grep -Eq '^/[A-Za-z0-9._/-]+$' ||
+             printf '%s' "$path" | grep -Eq '(^|/)\.\.?(/|$)|//'; then
+            echo "::error::DEPLOY_PATH must be a safe absolute path such as /home/deploy/billora."; exit 1
+          fi
+          case "$path" in
+            /|/bin|/boot|/dev|/etc|/home|/lib|/proc|/root|/sbin|/sys|/tmp|/usr|/var)
+              echo "::error::DEPLOY_PATH may not be a system directory."; exit 1 ;;
+          esac
+          echo "DEPLOY_DIR=$path" >> "$GITHUB_ENV"
 
       - name: Deploy on the server (build, start, wait healthy, roll back on failure)
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
           SERVER_PORT: ${{ secrets.SERVER_PORT }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
         run: |
+          # SHA is a git commit id and DEPLOY_DIR was validated above, so both are safe inside quotes.
           ssh -i ~/.ssh/deploy_key -p "${SERVER_PORT:-22}" \
             -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 \
             "$SERVER_USER@$SERVER_HOST" \
-            "bash -s -- '$SHA' '${DEPLOY_PATH}'" < scripts/deploy.sh
+            "bash -s -- '$SHA' '$DEPLOY_DIR'" < scripts/deploy.sh
 
-      - uses: actions/setup-node@v4.4.0
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
           cache: npm

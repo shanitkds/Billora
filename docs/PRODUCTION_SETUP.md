@@ -285,10 +285,10 @@ Repository secrets (GitHub → Settings → Secrets and variables → Actions �
 |---|---|---|
 | `SERVER_HOST` | yes | server IP or hostname |
 | `SERVER_USER` | yes | deploy user (member of the `docker` group, owns `~/billora`) |
-| `SERVER_PORT` | yes | SSH port, usually `22` |
+| `SERVER_PORT` | no | SSH port (default `22`) |
 | `SERVER_SSH_KEY` | yes | **private** key of a dedicated key pair (see below) |
-| `SERVER_KNOWN_HOSTS` | recommended | output of `ssh-keyscan -p <port> <host>`, verified once by you |
-| `DEPLOY_PATH` | no | checkout path on the server (default `~/billora`) |
+| `SERVER_KNOWN_HOSTS` | yes | the server's host key line(s), **verified by you** (see below). The workflow never scans keys itself |
+| `DEPLOY_PATH` | no | absolute checkout path on the server (default `/home/<SERVER_USER>/billora`, `/root/billora` for root); only letters, digits, `. _ - /`, no `..`, not a system directory |
 | `SMOKE_EMAIL`, `SMOKE_PASSWORD` | no | an account for the read-only login check |
 
 ```bash
@@ -296,8 +296,24 @@ Repository secrets (GitHub → Settings → Secrets and variables → Actions �
 ssh-keygen -t ed25519 -C "billora-deploy" -f billora_actions -N ""
 ssh-copy-id -i billora_actions.pub -p <port> <user>@<host>
 cat billora_actions            # paste into SERVER_SSH_KEY, then delete both local files
-ssh-keyscan -p <port> <host>   # compare with the server's fingerprint, paste into SERVER_KNOWN_HOSTS
 ```
+
+`SERVER_KNOWN_HOSTS` protects the deploy against a man-in-the-middle, so verify it out of band:
+
+```bash
+# ON THE SERVER (console or an SSH session you already trust): the real fingerprints
+for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$f"; done
+
+# On your machine: fetch the keys, show their fingerprints, compare with the list above
+ssh-keyscan -p <port> <host> > known_hosts.billora
+ssh-keygen -lf known_hosts.billora
+# Only if every fingerprint matches: paste the CONTENT of known_hosts.billora into SERVER_KNOWN_HOSTS
+```
+
+The deploy stops before connecting when `SERVER_HOST`, `SERVER_USER`, `SERVER_SSH_KEY` or
+`SERVER_KNOWN_HOSTS` is missing, when host/user/port contain unexpected characters, when
+`SERVER_KNOWN_HOSTS` has no key for that host, or when `DEPLOY_PATH` is not a safe absolute path.
+SSH runs with `StrictHostKeyChecking=yes`.
 
 Optional: GitHub → Settings → Environments → `production` → *Required reviewers* adds a manual
 approval before each deploy. Actions are pinned to exact versions; pin to commit SHAs for stricter
