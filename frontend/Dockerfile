@@ -23,6 +23,8 @@ COPY frontend/package.json frontend/
 FROM base AS build
 RUN --mount=type=cache,target=/root/.npm npm ci -w @billora/frontend --ignore-scripts --no-audit --no-fund
 COPY frontend/ frontend/
+# public/ is optional: git does not keep an empty folder, so make sure it exists for the runtime COPY.
+RUN mkdir -p frontend/public
 # Both are baked in at build time, so they are build args (never secrets):
 #  - NEXT_PUBLIC_API_URL: the API origin the browser calls (production: the api domain).
 #    Empty = same origin through the rewrites below.
