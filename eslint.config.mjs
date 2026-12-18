@@ -22,4 +22,9 @@ export default tseslint.config(
       'no-console': 'warn',
     },
   },
+  {
+    // CLI scripts report to the terminal.
+    files: ['scripts/**'],
+    rules: { 'no-console': 'off' },
+  },
 );

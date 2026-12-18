@@ -1,4 +1,4 @@
-import { envFields, loadEnv } from '../lib/env';
+import { envFields, loadEnv, secret } from '../lib/env';
 import { createLogger } from '../lib/logger';
 import { z } from 'zod';
 
@@ -13,7 +13,7 @@ export const env = loadEnv({
   /** Access token lifetime, in seconds after parsing ("15m" -> 900). */
   JWT_ACCESS_EXPIRES_IN: envFields.duration('15m'),
   /** Signs REFRESH tokens. Auth-only and different from JWT_SECRET. */
-  JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
+  JWT_REFRESH_SECRET: secret('JWT_REFRESH_SECRET'),
   /** Refresh token lifetime, in seconds after parsing ("7d" -> 604800). */
   JWT_REFRESH_EXPIRES_IN: envFields.duration('7d'),
   COOKIE_SECURE: envFields.COOKIE_SECURE,

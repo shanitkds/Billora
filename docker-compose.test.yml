@@ -1,0 +1,76 @@
+# Billora – isolated, production-like stack for local and CI testing. NEVER use on the server.
+#   docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait
+#   node scripts/smoke-test.mjs
+#   docker compose -f docker-compose.yml -f docker-compose.test.yml down -v
+#
+# Adds a throw-away MongoDB (production uses Atlas) and test-only secrets, so the real
+# backend/<service>/.env files are neither needed nor read. The browser-facing URLs are
+# localhost: web http://localhost:3000 calls the API on http://localhost:4000 (cross-origin,
+# exactly like the two production domains).
+
+# Own project name, network and volumes: never touches a production stack on the same host.
+name: billora-test
+
+x-test-secrets: &test-secrets
+  # Test-only values (not the "change-me" examples, which production refuses).
+  JWT_SECRET: test-only-access-secret-0123456789abcdef
+  MONGO_URI: mongodb://mongo:27017
+  LOG_LEVEL: info
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    networks: [billora]
+    volumes:
+      - mongo-test-data:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.adminCommand("ping").ok']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  auth:
+    env_file: !reset [] # never read the real backend/auth/.env
+    environment:
+      <<: *test-secrets
+      JWT_REFRESH_SECRET: test-only-refresh-secret-0123456789abcdef
+      SEED_DEMO: 'true'
+      DEMO_EMAIL: demo@billora.app
+      DEMO_PASSWORD: Demo@12345
+    depends_on:
+      mongo: { condition: service_healthy }
+
+  billing:
+    env_file: !reset [] # never read the real backend/billing/.env
+    environment:
+      <<: *test-secrets
+      SEED_DEMO: 'true'
+    depends_on:
+      mongo: { condition: service_healthy }
+
+  worker:
+    env_file: !reset [] # never read the real backend/worker/.env
+    environment:
+      <<: *test-secrets
+    depends_on:
+      mongo: { condition: service_healthy }
+
+  gateway:
+    env_file: !reset [] # never read the real backend/gateway/.env
+    environment:
+      JWT_SECRET: test-only-access-secret-0123456789abcdef
+      LOG_LEVEL: info
+      CORS_ORIGIN: http://localhost:3000
+
+  web:
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:4000
+
+networks:
+  billora:
+    name: billora-test
+
+volumes:
+  mongo-test-data:

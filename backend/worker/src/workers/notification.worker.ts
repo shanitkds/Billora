@@ -61,6 +61,8 @@ export function createNotificationWorker(processor: Processor) {
 
   return {
     worker,
+    /** Can take jobs right now: the worker runs and its Redis connection is up (heartbeat). */
+    isHealthy: () => worker.isRunning() && connection.status === 'ready',
     /** Stops taking new jobs, waits for running ones to finish, then closes Redis. */
     close: async () => {
       await worker.close();

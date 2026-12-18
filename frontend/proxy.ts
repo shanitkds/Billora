@@ -4,11 +4,16 @@
  * Cookies here are only a fast first filter; the real check is `/auth/me` in AuthGuard.
  */
 import { NextResponse, type NextRequest } from 'next/server';
+import { IS_CROSS_ORIGIN_API } from './src/api/config';
 
 const SESSION_COOKIES = ['billora_token', 'billora_refresh'];
 const PUBLIC_PATHS = ['/login'];
 
 export function proxy(request: NextRequest) {
+  // Production: the API (and its session cookies) live on another host, so this site never
+  // sees them. Skip the pre-check; AuthGuard's /auth/me call is the gate.
+  if (IS_CROSS_ORIGIN_API) return NextResponse.next();
+
   const { pathname, search } = request.nextUrl;
   const hasSession = SESSION_COOKIES.some((name) => request.cookies.has(name));
   const isPublic = PUBLIC_PATHS.includes(pathname);

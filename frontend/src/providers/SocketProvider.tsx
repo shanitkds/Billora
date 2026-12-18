@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Real-time notifications over Socket.IO (through the gateway, same origin).
+ * Real-time notifications over Socket.IO (through the gateway).
  *
  *  - Connects only while a user is logged in; disconnects on logout.
  *  - `notification:new` → toast + bell badge at once (query cache), and the
@@ -17,6 +17,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 import { refreshSession } from '../api/authManager';
+import { API_ORIGIN, IS_CROSS_ORIGIN_API } from '../api/config';
 import { dashboardKeys } from '../features/dashboard/api';
 import { invoiceKeys } from '../features/invoices/api';
 import { notificationKeys } from '../features/notifications/api';
@@ -42,9 +43,13 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!userId) return;
 
-    // Same origin: Next rewrites /socket.io in dev, Nginx in production. The httpOnly cookie authenticates.
-    // No trailing slash: Next would redirect "/socket.io/" (see next.config.ts).
-    const socket = io({ path: '/socket.io', addTrailingSlash: false, withCredentials: true });
+    // The httpOnly cookie authenticates (withCredentials sends it to the API origin too).
+    //  - Production: straight to the API domain (NEXT_PUBLIC_API_URL) on the default "/socket.io/" path.
+    //  - Dev (same origin): Next rewrites "/socket.io"; no trailing slash, or Next would redirect
+    //    "/socket.io/" before rewriting (see next.config.ts).
+    const socket = IS_CROSS_ORIGIN_API
+      ? io(API_ORIGIN, { withCredentials: true })
+      : io({ path: '/socket.io', addTrailingSlash: false, withCredentials: true });
     const seen = new Set<string>();
     let refreshTried = false;
 

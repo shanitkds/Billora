@@ -30,3 +30,8 @@ export async function connectMongo(uri: string, dbName: string, logger: Logger):
 export async function disconnectMongo(): Promise<void> {
   await mongoose.disconnect();
 }
+
+/** "up" while the MongoDB connection is open (reported by /health, never the URI). */
+export function mongoStatus(): 'up' | 'down' {
+  return mongoose.connection.readyState === mongoose.ConnectionStates.connected ? 'up' : 'down';
+}

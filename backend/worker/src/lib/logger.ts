@@ -14,6 +14,16 @@ export function createLogger(service: string, level = 'info'): Logger {
   return pino({
     name: service,
     level,
+    // Never write credentials to the logs (pino-http logs request and response headers).
+    redact: {
+      paths: [
+        'req.headers.cookie',
+        'req.headers.authorization',
+        'req.headers["x-csrf-token"]',
+        'res.headers["set-cookie"]',
+      ],
+      censor: '[redacted]',
+    },
     transport: pretty
       ? {
           target: 'pino-pretty',

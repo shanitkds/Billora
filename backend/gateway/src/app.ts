@@ -22,7 +22,8 @@ export function createGatewayApp() {
 
   app.use(requestId);
   app.use(createHttpLogger(logger));
-  app.use(helmet());
+  // The web app is on a sibling subdomain (same site), so it may read API responses.
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));
   app.use(cors(corsOptions));
 
   app.get('/api/health', (_req, res) => sendOk(res, { status: 'ok', service: 'gateway' }));

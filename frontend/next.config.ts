@@ -4,6 +4,8 @@ import type { NextConfig } from "next";
 const GATEWAY_URL = process.env.GATEWAY_URL ?? "http://localhost:4000";
 
 const nextConfig: NextConfig = {
+  // Self-contained server (.next/standalone) for the Docker image.
+  output: "standalone",
   experimental: {
     agentFeedback: true,
   },

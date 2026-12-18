@@ -31,3 +31,6 @@ coverage/
 Thumbs.db
 .vscode/
 .idea/
+
+# Smoke test state (scripts/smoke-test.mjs)
+.smoke-state.json

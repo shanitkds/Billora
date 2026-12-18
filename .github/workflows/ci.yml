@@ -1,0 +1,115 @@
+# Billora CI: every pull request and every push to main.
+# deploy.yml runs only after this workflow SUCCEEDS on a push to main.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - production-setup
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: '24'
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  checks:
+    name: Lint, typecheck, test, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      # Throw-away Redis for the BullMQ and Socket.IO adapter tests.
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      REDIS_TEST_URL: redis://localhost:6379/15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      # mongodb-memory-server downloads a MongoDB binary on install; keep it between runs.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: mongodb-binaries-${{ runner.os }}-
+
+      - name: Install (lockfile only)
+        run: npm ci
+
+      - name: Lint (backend)
+        run: npm run lint
+
+      - name: Lint (frontend)
+        run: npm run lint -w @billora/frontend
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit + integration tests (MongoDB in memory, real Redis)
+        run: npm test
+
+      - name: Build all services and the web app
+        run: npm run build
+
+      - name: Audit production dependencies (high and critical)
+        run: npm audit --omit=dev --audit-level=high
+
+  docker:
+    name: Docker images + stack smoke test
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install (smoke test needs socket.io-client)
+        run: npm ci --ignore-scripts
+
+      - name: Validate compose files
+        run: |
+          docker compose -f docker-compose.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.test.yml config --quiet
+
+      - name: Build all images
+        run: docker compose -f docker-compose.yml -f docker-compose.test.yml build
+
+      - name: Start the production-like stack and wait for health checks
+        run: docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --wait --wait-timeout 240
+
+      - name: Smoke test (auth, billing, Redis, worker, Socket.IO)
+        run: node scripts/smoke-test.mjs
+
+      - name: Restart the stack and check that data persisted
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.test.yml down
+          docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --wait --wait-timeout 240
+          node scripts/smoke-test.mjs --check-persistence
+
+      - name: Container logs (on failure)
+        if: failure()
+        run: docker compose -f docker-compose.yml -f docker-compose.test.yml logs --tail=200
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.test.yml down -v
