@@ -20,14 +20,14 @@ interface StatCardProps {
 
 export function StatCard({ label, value, hint, icon: Icon, accent = 'primary' }: StatCardProps) {
   return (
-    <div className="rounded-2xl border border-border bg-bg p-5 shadow-sm shadow-black/[0.03] transition-shadow hover:shadow-md">
+    <div className="rounded-2xl border border-border bg-bg p-4 shadow-sm shadow-black/[0.03] transition-shadow hover:shadow-md sm:p-5">
       <div className="flex items-start justify-between gap-3">
-        <span className={cn('flex size-11 items-center justify-center rounded-xl', ACCENTS[accent])}>
-          <Icon className="size-5" aria-hidden />
+        <span className={cn('flex size-9 items-center justify-center rounded-xl sm:size-11', ACCENTS[accent])}>
+          <Icon className="size-4 sm:size-5" aria-hidden />
         </span>
       </div>
-      <p className="mt-4 text-sm font-medium text-muted">{label}</p>
-      <p className="font-display mt-1 truncate text-xl font-bold tabular-nums sm:text-2xl" title={value}>
+      <p className="mt-3 text-xs font-medium sm:mt-4 sm:text-sm text-muted">{label}</p>
+      <p className="font-display mt-1 truncate text-base font-bold tabular-nums min-[400px]:text-lg sm:text-xl lg:text-2xl" title={value}>
         {value}
       </p>
       {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}

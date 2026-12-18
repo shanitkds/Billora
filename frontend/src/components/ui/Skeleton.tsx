@@ -21,12 +21,12 @@ export function TableSkeleton({ rows = 5, columns = 4 }: { rows?: number; column
 
 export function StatCardsSkeleton({ count = 4 }: { count?: number }) {
   return (
-    <div role="status" aria-label="Loading" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div role="status" aria-label="Loading" className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-5 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">
       {Array.from({ length: count }, (_, index) => (
-        <div key={index} className="rounded-2xl border border-border p-5">
+        <div key={index} className="rounded-2xl border border-border p-4 sm:p-5">
           <Skeleton className="size-10 rounded-xl" />
           <Skeleton className="mt-4 h-3 w-20" />
-          <Skeleton className="mt-2 h-7 w-32" />
+          <Skeleton className="mt-2 h-7 w-full max-w-32" />
         </div>
       ))}
     </div>
